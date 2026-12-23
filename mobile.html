@@ -2,9 +2,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src wss://generativelanguage.googleapis.com https://api.openai.com https://generativelanguage.googleapis.com; script-src 'unsafe-inline' 'self'; worker-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:24px 18px 70px;max-width:580px;background:#102323;color:#eff9ef;font:16px/1.5 system-ui}header{display:flex;align-items:center;justify-content:space-between}b{font-size:26px;letter-spacing:-1px}small{color:#a2e8c2;letter-spacing:1px}section,article{background:#1b3434;border-radius:22px;padding:20px;margin:16px 0}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:28px 0 12px}p{color:#c2d5d1;margin:10px 0 16px}button,input,select,textarea{font:inherit;border:0;border-radius:14px;padding:14px;width:100%;margin:6px 0}button{background:#b5f5bd;color:#122929;font-weight:650;cursor:pointer}button:disabled{opacity:.45}input,select,textarea{background:#102323;color:white}input[type=checkbox]{width:auto;transform:scale(1.3);margin:10px}label{display:block;font-size:15px}a{color:#b5f5bd}.alt{background:#294545;color:white}#status{font-weight:600;overflow-wrap:anywhere}meter{width:100%;height:16px}article{white-space:pre-wrap;font-size:21px}article p{font-size:16px}article:first-child{border-top:3px solid #affac5}#stop{background:#ffbcad}summary{cursor:pointer}
-#controls{position:sticky;top:0;background:#102323;z-index:2;padding:6px 0}#actions{display:flex;gap:8px}#actions button{padding:12px 6px;font-size:16px}#zoom{width:60px;flex:none}#mute[aria-pressed=true]{background:#ffdf8f}#muted{color:#ffdf8f;font-weight:700}#stats,article small{display:block;font-size:13px;letter-spacing:.15px;color:#a2e8c2}article small{margin-bottom:10px}article p{border-top:1px solid #365552;padding-top:12px;margin-bottom:0}article p:empty{display:none}#feed article{overflow-wrap:anywhere;font-size:22px;line-height:1.45}#feed.big article{font-size:29px}#feed article:first-child{background:#204143}#feed article:first-child div{font-weight:500}#status{font-size:15px}input,textarea,select{font-size:16px}
+#controls{position:sticky;top:0;background:#102323;z-index:2;padding:6px 0}#actions{display:flex;gap:8px}#actions button{padding:12px 6px;font-size:16px}#mute[aria-pressed=true]{flex:2 0 46%}#zoom{width:60px;flex:none}#mute[aria-pressed=true]{background:#ffdf8f}#muted{color:#ffdf8f;font-weight:700}#stats,article small{display:block;font-size:13px;letter-spacing:.15px;color:#a2e8c2}article small{margin-bottom:10px}article p{border-top:1px solid #365552;padding-top:12px;margin-bottom:0}article p:empty{display:none}#feed article{overflow-wrap:anywhere;font-size:22px;line-height:1.45}#feed.big article{font-size:29px}#feed article:first-child{background:#204143}#feed article:first-child div{font-weight:500}#status{font-size:15px}input,textarea,select{font-size:16px}
 </style>
-<header><b>◒ Relay</b><small>PHONE MIC · RELAY 11</small></header>
+<header><b>◒ Relay</b><small>PHONE MIC · RELAY 12</small></header>
 <button hidden id="restart">Restart listening</button><div id="intro"><h1>Listen to the room.<br>Filter out my voice.</h1>
 <p>Put your phone near the laptop speakers. Keep Google Meet on speaker and this page open.</p><details><summary>Preview a suggested reply</summary><article><small>YOU CAN SAY · EXAMPLE</small><div>I’d start by timing the request and checking the SQL that EF Core generates. If I found a separate query for each row, I’d try projecting the fields I need in one query, then compare response times.</div><p>Question · How would you troubleshoot a slow ASP.NET Core endpoint?</p></article></details></div>
 <section id="setup"><label>1 &nbsp; AI provider<select id="provider"><option value="gemini">Google Gemini · 3.1 Flash-Lite</option><option value="openai">OpenAI</option></select></label>
@@ -22,12 +22,14 @@
 <p>3 &nbsp; While everyone else is quiet, read aloud for six seconds.</p>
 <em>“This is my usual speaking voice. I’m testing my microphone before the meeting starts today.”</em>
 <button id="train">Record my voice · 6s</button>
+<label><input type="checkbox" id="autoMute" checked>Mute automatically when an answer appears</label>
+<p>Read the reply aloud, then tap Listen again. While muted, Relay cannot hear anyone. For comments before a reply appears, tap Mute mic first.</p>
 <label><input type="checkbox" id="ok">Everyone agrees to AI audio processing.</label>
 <button id="start" disabled>Start listening</button></section>
-<div id="controls"><div id="muted" hidden>Microphone muted · Tap Resume mic to listen</div><div id="status" role="status">Ready for your voice sample</div><meter id="level" max="0.08" value="0"></meter>
+<div id="controls"><div id="muted" hidden>Mic off · Finish speaking, then tap Listen again</div><div id="status" role="status">Ready for your voice sample</div><meter id="level" max="0.08" value="0"></meter>
 <div id="actions"><button id="mute" hidden>Mute mic</button><button id="zoom" class="alt" aria-label="Large answer text" hidden>A+</button><button id="stop" hidden>Stop</button></div><div id="stats"></div></div>
 <main id="feed" aria-live="polite"></main><button class="alt" id="reset">Clear session and key</button>
-<p>Voice matching can miss or misidentify speakers, especially with overlap. Other nearby voices may also trigger answers. You can read aloud while a reply finishes. Mute is optional. Stop ends the session and cancels pending replies.</p>
+<p>Voice matching can miss or misidentify speakers, especially with overlap. Other nearby voices may also trigger answers. Wait for Mic off before reading aloud. Stop ends the session and cancels pending replies.</p>
 <script>
 const $=id=>document.getElementById(id),say=s=>$('status').textContent=s
 let ref='',session=0,stream,ctx,processor,controller,history=[],busy=false
@@ -132,7 +134,7 @@ $('key').onchange=()=>{$('key').value=cleanKey();ready()}
 window.onpageshow=()=>{updateLabel();ready()}
 function ready(){const valid=checkKey();$('key').disabled=busy;$('provider').disabled=busy;$('start').disabled=busy||!ref||!$('ok').checked||!valid;$('train').disabled=busy}
 $('key').oninput=$('ok').onchange=ready
-let onMute=null,muted=false,times=[],wake=null
+let clipGeneration=0,onMute=null,muted=false,times=[],wake=null
 function measure(start){
  const ms=Math.round(performance.now()-start)
  if(!Number.isFinite(ms)||ms<0)return
@@ -142,18 +144,18 @@ function measure(start){
  $('stats').textContent='First words · '+median+' ms median · '+times.filter(x=>x<700).length+'/'+n+' under 700 ms'
 }
 function clearStats(){times=[];$('stats').textContent=''}
-function muteMic(value){
+function muteMic(value,automatic=false){
  muted=value
  stream?.getAudioTracks?.().forEach(track=>track.enabled=!value)
- $('mute').textContent=value?'Resume mic':'Mute mic'
+ $('mute').textContent=value?'Listen again':'Mute mic'
  $('mute').setAttribute?.('aria-pressed',String(value))
  $('status').hidden=value
  $('muted').hidden=!value
- if(value){$('level').value=0;onMute?.()}
+ if(value){$('level').value=0;onMute?.(automatic)}
  else if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
 
 }
-$('mute').onclick=()=>muteMic(!muted)
+$('mute').onclick=()=>{muteMic(!muted);if(!muted)say('Listening for questions…')}
 $('zoom').onclick=()=>{
  const big=$('feed').classList.toggle('big')
  $('zoom').textContent=big?'A−':'A+'
@@ -283,6 +285,7 @@ async function answer(blob,id,finished){
  show(q,a,finished)
 }
 function show(q,a,finished){
+ if(busy&&!muted&&$('autoMute').checked)muteMic(true,true)
  measure(finished)
  const card=document.createElement('article'),label=document.createElement('small'),question=document.createElement('p')
  const reply=document.createElement('div');reply.textContent=a;label.textContent='YOU CAN SAY · '+((performance.now()-finished)/1000).toFixed(1)+'s';question.textContent='Question · '+q;card.append(label,reply,question);$('feed').prepend(card)
@@ -333,7 +336,7 @@ function liveSession(id,rate){
  question+=sc.inputTranscription?.text||''
  words+=sc.outputTranscription?.text||''
  const answer=words.trim().match(/^reply\b[\s:,.!—-]*([\s\S]+)/i)?.[1]?.trim()
- if(answer&&anchor){
+ if(answer&&anchor&&(!muted||view)){
  if(!view){
  first=Math.round(performance.now()-anchor)
  view=show(question,answer,anchor);view.start=anchor
@@ -427,11 +430,12 @@ async function listen(training){
  if(speech>.32){
  if(pending>=4){parts=[];seconds=speech=quiet=0;say('Finishing current reply · skipped a clip');return}
  const finished=performance.now()-quiet*1000,clip=wav(parts,rate);pending++;say('Checking speaker…')
- queue=queue.then(()=>id===session&&answer(clip,id,finished)).catch(err=>{if(id===session)end(err.message)}).finally(()=>pending--)
+ const generation=clipGeneration
+ queue=queue.then(()=>generation===clipGeneration&&id===session&&answer(clip,id,finished)).catch(err=>{if(id===session)end(err.message)}).finally(()=>pending--)
  }
  parts=[];seconds=speech=quiet=0
  }
- if(!live&&!training)onMute=()=>{finishClip();noise=.002}
+ if(!live&&!training)onMute=automatic=>{if(automatic){clipGeneration++;parts=[];seconds=speech=quiet=0}else finishClip();noise=.002}
  }catch(e){if(id===session)end(e.message.includes('wss:')?'Live connection unavailable':e.message)}
 }
 $('train').onclick=()=>listen(true)
