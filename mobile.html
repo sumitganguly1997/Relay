@@ -4,11 +4,11 @@
 *{box-sizing:border-box}body{margin:auto;padding:24px 18px 70px;max-width:580px;background:#102323;color:#eff9ef;font:16px/1.5 system-ui}header{display:flex;align-items:center;justify-content:space-between}b{font-size:26px;letter-spacing:-1px}small{color:#a2e8c2;letter-spacing:1px}section,article{background:#1b3434;border-radius:22px;padding:20px;margin:16px 0}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:28px 0 12px}p{color:#c2d5d1;margin:10px 0 16px}button,input,select,textarea{font:inherit;border:0;border-radius:14px;padding:14px;width:100%;margin:6px 0}button{background:#b5f5bd;color:#122929;font-weight:650;cursor:pointer}button:disabled{opacity:.45}input,select,textarea{background:#102323;color:white}input[type=checkbox]{width:auto;transform:scale(1.3);margin:10px}label{display:block;font-size:15px}a{color:#b5f5bd}.alt{background:#294545;color:white}#status{font-weight:600;overflow-wrap:anywhere}meter{width:100%;height:16px}article{white-space:pre-wrap;font-size:21px}article p{font-size:16px}article:first-child{border-top:3px solid #affac5}#stop{background:#ffbcad}summary{cursor:pointer}
 #controls{position:sticky;top:0;background:#102323;z-index:2;padding:6px 0}#actions{display:flex;gap:8px}#actions button{padding:12px 6px;font-size:16px}#zoom{width:60px;flex:none}#mute[aria-pressed=true]{background:#ffdf8f}#muted{color:#ffdf8f;font-weight:700}#stats,article small{display:block;font-size:13px;letter-spacing:.15px;color:#a2e8c2}article small{margin-bottom:10px}article p{border-top:1px solid #365552;padding-top:12px;margin-bottom:0}article p:empty{display:none}#feed article{overflow-wrap:anywhere;font-size:22px;line-height:1.45}#feed.big article{font-size:29px}#feed article:first-child{background:#204143}#feed article:first-child div{font-weight:500}#status{font-size:15px}input,textarea,select{font-size:16px}
 </style>
-<header><b>◒ Relay</b><small>PHONE MIC · RELAY 9</small></header>
-<div id="intro"><h1>Listen to the room.<br>Filter out my voice.</h1>
+<header><b>◒ Relay</b><small>PHONE MIC · RELAY 10</small></header>
+<button hidden id="restart">Restart listening</button><div id="intro"><h1>Listen to the room.<br>Filter out my voice.</h1>
 <p>Put your phone near the laptop speakers. Keep Google Meet on speaker and this page open.</p><details><summary>Preview a suggested reply</summary><article><small>YOU CAN SAY · EXAMPLE</small><div>I’d start by timing the request and checking the SQL that EF Core generates. If I found a separate query for each row, I’d try projecting the fields I need in one query, then compare response times.</div><p>Question · How would you troubleshoot a slow ASP.NET Core endpoint?</p></article></details></div>
 <section id="setup"><label>1 &nbsp; AI provider<select id="provider"><option value="gemini">Google Gemini · 3.1 Flash-Lite</option><option value="openai">OpenAI</option></select></label>
-<div id="liveOptions"><label>Gemini mode<select id="mode"><option value="live">Live · continuous connection</option><option value="clip">Clip · previous streaming mode</option></select></label><p>Live sends speech as you talk. Your voice is filtered by Gemini after transmission. Only text is displayed. Audio output may incur API costs. Use a temporary restricted key.</p></div>
+<div id="liveOptions"><label>Gemini mode<select id="mode"><option value="clip" selected>Classic · V7 clip streaming</option><option value="live">Live · continuous connection</option></select></label><p>Live sends speech as you talk. Your voice is filtered by Gemini after transmission. Only text is displayed. Audio output may incur API costs. Use a temporary restricted key.</p></div>
 <label><span id="label">Gemini API key</span><input type="password" id="key" autocomplete="off" spellcheck="false" placeholder="Paste Gemini key" autocapitalize="none"></label>
 <div id="hint" role="status"></div><button hidden id="match"></button><a id="getkey" href="https://aistudio.google.com/api-keys" target="_blank" rel="noreferrer">Get an API key ↗</a>
 <p id="notice">Google receives each audio clip, your voice sample and recent questions. Free quotas apply. Google may use free-tier data to improve products. Avoid confidential calls.</p>
@@ -132,7 +132,7 @@ $('key').onchange=()=>{$('key').value=cleanKey();ready()}
 window.onpageshow=()=>{updateLabel();ready()}
 function ready(){const valid=checkKey();$('key').disabled=busy;$('provider').disabled=busy;$('start').disabled=busy||!ref||!$('ok').checked||!valid;$('train').disabled=busy}
 $('key').oninput=$('ok').onchange=ready
-let muted=false,times=[],wake=null
+let onMute=null,muted=false,times=[],wake=null
 function measure(start){
  const ms=Math.round(performance.now()-start)
  if(!Number.isFinite(ms)||ms<0)return
@@ -147,7 +147,11 @@ function muteMic(value){
  stream?.getAudioTracks?.().forEach(track=>track.enabled=!value)
  $('mute').textContent=value?'Resume mic':'Mute mic'
  $('mute').setAttribute?.('aria-pressed',String(value))
+ $('status').hidden=value
  $('muted').hidden=!value
+ if(value){$('level').value=0;onMute?.()}
+ else if(ctx?.state==='suspended')ctx.resume().catch(()=>{})
+
 }
 $('mute').onclick=()=>muteMic(!muted)
 $('zoom').onclick=()=>{
@@ -162,15 +166,20 @@ async function keepAwake(id){
  else wake=lock
  }catch{}
 }
+$('restart').onclick=()=>listen(false)
 function end(msg){
+ onMute=null
+ if(processor)processor.onaudioprocess=null
  wake?.release().catch(()=>{});wake=null
- muted=false;$('muted').hidden=$('mute').hidden=$('zoom').hidden=true
+ muted=false;$('status').hidden=false;$('muted').hidden=$('mute').hidden=$('zoom').hidden=true
 
  const socket=liveSocket;liveSocket=null;socket?.close()
- session++;controller?.abort();processor?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});ctx=null
+ session++;controller?.abort();processor?.disconnect();stream?.getTracks().forEach(t=>t.stop());ctx?.close().catch(()=>{});ctx=null;processor=null;stream=null
  busy=false;$('level').value=0;$('setup').hidden=$('intro').hidden=false;$('stop').hidden=true;ready();say(msg)
+ $('restart').hidden=$('start').disabled||!msg.startsWith('Stopped')
+ if(!$('restart').hidden)window.scrollTo?.(0,0)
 }
-$('stop').onclick=()=>end('Stopped')
+$('stop').onclick=()=>end('Stopped · setup saved in this tab')
 $('reset').onclick=()=>{clearStats();importId++;for(const field of ['upload','cv','jd'])$(field).value='';$('cvState').textContent='';ref='';history=[];$('key').value='';$('ok').checked=false;$('feed').replaceChildren();$('train').textContent='Record my voice · 6s';end('Session cleared')}
 window.onpagehide=()=>$('reset').click()
 document.onvisibilitychange=()=>{if(document.hidden&&busy)end('Paused when you left the page. Start again to resume.')}
@@ -347,6 +356,10 @@ function liveSession(id,rate){
  for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192))
  audio(btoa(raw));frames=[];length=0
  }
+ onMute=()=>{
+ if(active){anchor=last;input({activityEnd:{}})}
+ active=false;frames=[];length=quiet=0;noise=.002
+ }
  return (x,dt,volume)=>{
  if(!calibrated||ws.readyState!==1)return
  if(ws.bufferedAmount>160000)return fail('Audio connection stalled')
@@ -364,6 +377,8 @@ function liveSession(id,rate){
 }
 
 async function listen(training){
+ if(busy)return
+ $('restart').hidden=true
  if(!training&&(!checkKey()||!$('ok').checked||!ref)){ready();return say('Check the key, voice sample and consent above.')}
  const id=++session
  busy=true;ready();controller=new AbortController();$('stop').hidden=false
@@ -375,6 +390,7 @@ async function listen(training){
  if(id!==session){mic.getTracks().forEach(t=>t.stop());return}
  stream=mic;mic.getTracks()[0].onended=()=>{if(id===session)end('Microphone disconnected')}
  if(!training){
+ window.scrollTo?.(0,0)
  $('setup').hidden=$('intro').hidden=true
  $('mute').hidden=$('zoom').hidden=false
  muteMic(false);clearStats();keepAwake(id)
@@ -387,7 +403,7 @@ async function listen(training){
  p.onaudioprocess=e=>{
  if(id!==session)return
  const x=e.inputBuffer.getChannelData(0).slice(),dt=x.length/rate
- if(muted)x.fill(0)
+ if(muted)return
  const volume=Math.sqrt(x.reduce((s,y)=>s+y*y,0)/x.length)
  $('level').value=volume
  if(live)return live(x,dt,volume)
@@ -405,6 +421,9 @@ async function listen(training){
  }
  if(!speech&&seconds>.4){seconds-=parts.shift().length/rate;return}
  if(seconds<24&&quiet<.42)return
+ finishClip()
+ }
+ function finishClip(){
  if(speech>.32){
  if(pending>=4)return end('Connection too slow. Restart listening.')
  const finished=performance.now()-quiet*1000,clip=wav(parts,rate);pending++;say('Checking speaker…')
@@ -412,6 +431,7 @@ async function listen(training){
  }
  parts=[];seconds=speech=quiet=0
  }
+ if(!live&&!training)onMute=()=>{finishClip();noise=.002}
  }catch(e){if(id===session)end(e.message.includes('wss:')?'Live connection unavailable':e.message)}
 }
 $('train').onclick=()=>listen(true)
