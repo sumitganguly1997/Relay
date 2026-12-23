@@ -1,0 +1,94 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><title>Relay · Meeting assistant</title>
+<style>
+body{background:#101c21;color:#edf5f2;font:17px/1.5 system-ui;margin:0 auto;padding:24px;max-width:640px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}
+b{font-size:25px;letter-spacing:-1px} small,a{color:#8de5c1}article,section{background:#1c3037;padding:22px;border-radius:20px;margin-bottom:16px}
+button{font:inherit;font-weight:600;background:#9aefc9;border:none;border-radius:12px;padding:12px;margin:4px;color:#102720;cursor:pointer}
+button:disabled{opacity:.4}a{display:block;overflow-wrap:anywhere;font:15px monospace;margin:16px 0}h2{font-size:18px;color:#b0c5cc;font-weight:500}p{font-size:21px;margin-bottom:0;white-space:pre-wrap}article:first-child{border-top:3px solid #9aefc9}
+</style>
+<header><b>◒ Relay</b><small id="state">Connecting…</small></header>
+<section hidden id="panel">Open this link on your phone over the same Wi-Fi
+<div id="links"></div><button id="start">Share meeting tab</button><button disabled id="stop">Stop</button><button id="demo">Demo</button><button id="clear">Clear</button><div id="note"></div></section>
+<main id="feed"></main>
+<script type="module">
+const el=id=>document.getElementById(id), token=location.hash.slice(1)
+async function call(path,body){
+ const r=await fetch('/'+path,{method:path==='cards'?'GET':'POST',headers:{Authorization:token},body})
+ const data=await r.json()
+ if(!r.ok)throw Error(data?.error||'Check your pairing link.')
+ return data
+}
+let last
+async function refresh(){
+ try{
+ const cards=await call('cards')
+ el('state').textContent='● Connected'
+ if(JSON.stringify(cards)!==last){
+ last=JSON.stringify(cards)
+ el('feed').textContent=cards.length?'':'Waiting for a question…'
+ for(const card of cards){
+ const item=document.createElement('article')
+ for(const [tag,value] of [['small',card.demo?'DEMO':'SUGGESTED ANSWER'],['h2',card.question],['p',card.answer]]){
+ const node=document.createElement(tag);node.textContent=value;item.append(node)}
+ el('feed').append(item)}
+ }
+ }catch{el('state').textContent='Disconnected · check link'}
+ setTimeout(refresh,900)
+}
+refresh()
+const note=t=>el('note').textContent=t
+if(location.hostname==='localhost'){
+ const setup=await call('setup')
+ el('panel').hidden=false
+ for(const url of setup.links){const a=document.createElement('a');a.href=url;a.textContent=url;el('links').append(a)}
+ if(!setup.ready){el('start').disabled=true;note('Demo only · set OPENAI_API_KEY and restart for live answers.')}
+ el('demo').onclick=()=>call('demo')
+ el('clear').onclick=()=>{generation++;return call('clear')}
+}
+let generation=0,queue=Promise.resolve()
+el('start').onclick=async()=>{
+ let stream,ctx,timer,rec,closed=false
+ el('start').disabled=true
+ function stop(){
+ if(closed)return
+ closed=true;generation++;clearInterval(timer);stream?.getTracks().forEach(t=>t.stop());ctx?.close()
+ el('start').disabled=false;el('stop').disabled=true;note('Stopped')
+ }
+ try{
+ ctx=new AudioContext();await ctx.resume()
+ stream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{suppressLocalAudioPlayback:false},systemAudio:'exclude',selfBrowserSurface:'exclude'})
+ if(stream.getVideoTracks()[0].getSettings().displaySurface!=='browser'||!stream.getAudioTracks().length)throw Error('Select a Chrome tab and enable tab audio.')
+ stream.getTracks().forEach(t=>t.onended=stop)
+ const audio=new MediaStream(stream.getAudioTracks()),meter=ctx.createAnalyser()
+ ctx.createMediaStreamSource(audio).connect(meter)
+ const samples=new Float32Array(meter.fftSize)
+ el('stop').disabled=false;el('stop').onclick=stop
+ note('Listening to tab audio')
+ function begin(){
+ const r=rec=new MediaRecorder(audio,{mimeType:'audio/webm;codecs=opus'})
+ let start=performance.now(),voice=start,count=0
+ r.ondataavailable=e=>{
+ if(closed||count<2||!e.data.size)return
+ const id=generation
+ queue=queue.then(async()=>{
+ if(id!==generation)return
+ note('Processing…')
+ const result=await call('audio',e.data)
+ if(id===generation)note(result?'Answer sent':'Listening to tab audio')
+ }).catch(e=>{if(id===generation)note(e.message)})
+ }
+ r.start()
+ clearInterval(timer)
+ timer=setInterval(()=>{
+ meter.getFloatTimeDomainData(samples)
+ const now=performance.now()
+ if(samples.some(x=>Math.abs(x)>.022)){voice=now;count++}
+ if(now-start>20000||(count&&now-voice>850)){
+ r.stop();begin()
+ }
+ },80)
+ }
+ begin()
+ }catch(e){stop();note(e.message)}
+}
+</script>
