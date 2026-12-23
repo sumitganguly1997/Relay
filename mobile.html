@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102323"><title>Relay · Phone</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.openai.com https://generativelanguage.googleapis.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://api.openai.com https://generativelanguage.googleapis.com; script-src 'unsafe-inline' 'self'; worker-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <style>
 *{box-sizing:border-box}body{margin:auto;padding:24px 18px 70px;max-width:580px;background:#102323;color:#eff9ef;font:16px/1.5 system-ui}header{display:flex;align-items:center;justify-content:space-between}b{font-size:26px;letter-spacing:-1px}small{color:#a2e8c2;letter-spacing:1px}section,article{background:#1b3434;border-radius:22px;padding:20px;margin:16px 0}h1{font-size:31px;line-height:1.15;letter-spacing:-1px;margin:28px 0 12px}p{color:#c2d5d1;margin:10px 0 16px}button,input,select,textarea{font:inherit;border:0;border-radius:14px;padding:14px;width:100%;margin:6px 0}button{background:#b5f5bd;color:#122929;font-weight:650;cursor:pointer}button:disabled{opacity:.45}input,select,textarea{background:#102323;color:white}input[type=checkbox]{width:auto;transform:scale(1.3);margin:10px}label{display:block;font-size:15px}a{color:#b5f5bd}.alt{background:#294545;color:white}#status{font-weight:600;overflow-wrap:anywhere}meter{width:100%;height:16px}article{white-space:pre-wrap;font-size:21px}article p{font-size:16px}article:first-child{border-top:3px solid #affac5}#stop{background:#ffbcad}summary{cursor:pointer}
 </style>
@@ -12,9 +12,9 @@
 <p id="notice">Google receives each audio clip, your voice sample and recent questions. Free quotas apply. Google may use free-tier data to improve products. Avoid confidential calls.</p>
 <details><summary>Key safety</summary><p>Use a temporary, restricted key. Relay keeps it in this tab only, but browser keys can be exposed. Revoke it after use. Switching providers clears the session.</p></details>
 <hr><h2>2 &nbsp; .NET Software Developer</h2>
-<label>Upload résumé · DOCX or TXT, up to 5 MB<input id="upload" type="file" accept=".docx,.txt"></label>
+<label>Upload résumé · PDF, DOCX or TXT, up to 5 MB<input id="upload" type="file" accept=".pdf,application/pdf,.docx,.txt"></label>
 <small id="cvState" role="status"></small>
-<label>Review résumé or paste text from a PDF<textarea rows="5" id="cv" maxlength="16000" placeholder="Add relevant projects, work history and skills" autocomplete="off"></textarea></label>
+<label>Review or paste résumé text<textarea rows="5" id="cv" maxlength="16000" placeholder="Add relevant projects, work history and skills" autocomplete="off"></textarea></label>
 <label>Job description · optional<textarea id="jd" rows="3" maxlength="4000" placeholder="Paste the employer’s requirements" autocomplete="off"></textarea></label>
 <p>Only the text above goes to your AI provider with requests. Remove private details first. Files stay on this device. Switching providers or clearing the session removes this text.</p>
 <p>3 &nbsp; While everyone else is quiet, read aloud for six seconds.</p>
@@ -66,20 +66,37 @@ async function wordText(buffer){
  }
  throw Error()
 }
+async function pdfText(buffer){
+ const pdf=await import('./pdf.min.js')
+ pdf.GlobalWorkerOptions.workerSrc='./pdf.worker.min.js'
+ const task=pdf.getDocument({data:new Uint8Array(buffer),isEvalSupported:false,useWasm:false,disableFontFace:true})
+ try{
+ const doc=await task.promise,lines=[]
+ if(doc.numPages>20)throw Error()
+ for(let i=1;i<=doc.numPages;i++){
+ const page=await doc.getPage(i)
+ const {items}=await page.getTextContent()
+ const text=items.filter(item=>typeof item.str==='string').map(item=>item.str+(item.hasEOL?'\n':' ')).join('').trim()
+ if(text)lines.push(text)
+ page.cleanup()
+ }
+ return lines.join('\n')
+ }finally{await task.destroy()}
+}
 let importId=0
 $('upload').onchange=async()=>{
  const file=$('upload').files[0],n=++importId
  if(!file)return
  $('cv').value='';$('cvState').textContent='Reading…'
  try{
- if(file.size>5000000||!/[.](docx|txt)$/i.test(file.name))throw Error()
- const raw=/[.]docx$/i.test(file.name)?await wordText(await file.arrayBuffer()):await file.text()
+ if(file.size>5000000||!/[.](pdf|docx|txt)$/i.test(file.name))throw Error()
+ const raw=/[.]pdf$/i.test(file.name)?await pdfText(await file.arrayBuffer()):/[.]docx$/i.test(file.name)?await wordText(await file.arrayBuffer()):await file.text()
  if(n!==importId)return
  const clean=raw.replace(/\S+@\S+/g,'').replace(/(?:\+?\d[ ()-]*){10,15}/g,'').trim()
  if(!clean||clean.length>16000)throw Error()
  $('cv').value=clean
  $('cvState').textContent='Loaded · review your details below before listening.'
- }catch{if(n===importId)$('cvState').textContent='Could not read this file. Paste your résumé text below.'}
+ }catch{if(n===importId)$('cvState').textContent='Use a text-based, unlocked PDF, DOCX or TXT under 5 MB and 16,000 characters. For scans, paste the text below.'}
 }
 $('cv').oninput=()=>{importId++;$('cvState').textContent=''}
 
