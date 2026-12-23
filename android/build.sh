@@ -11,6 +11,8 @@ cd generated
 flutter pub add sherpa_onnx webview_flutter permission_handler path_provider
 python3 - <<'PY'
 from pathlib import Path
+g=Path('android/app/build.gradle.kts')
+g.write_text(g.read_text().replace('flutter.compileSdkVersion','37'))
 p=Path('pubspec.yaml')
 p.write_text(p.read_text().replace('\nflutter:\n','\nflutter:\n  assets:\n    - assets/\n',1))
 p=Path('android/app/src/main/AndroidManifest.xml')
